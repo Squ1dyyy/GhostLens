@@ -1,0 +1,10 @@
+{
+  "api_key": "YOUR_GEMINI_API_KEY",
+  "model": "gemini-3.5-flash-lite",
+  "mouse_double_click": "left",
+  "hotkey": "g",
+  "hud_font_size": 11,
+  "hud_font_color": "#94a3b8",
+  "hud_auto_hide_seconds": 8,
+  "copy_to_clipboard": true
+}
