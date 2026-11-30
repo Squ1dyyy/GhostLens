@@ -7,11 +7,22 @@ CONFIG_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "config.j
 DEFAULT_CONFIG: Dict[str, Any] = {
     "api_key": "",
     "model": "gemini-3.5-flash-lite",
-    "mouse_double_click": "left",  # "left" (ЛКМ), "right" (ПКМ), "both" (обе), или "" (выкл)
-    "hotkey": "g",                 # Доп. клавиша на клавиатуре (или "" чтобы отключить)
+    "models": [
+        "gemini-3.5-flash-lite",
+        "gemini-decision-1",
+    ],
+    "mouse_double_click": "left",
+    "hotkey": "g",
+    "switch_model_hotkey": "f8",
+    "decision_image_resolution": "high",
+    "decision_max_questions": 12,
+    "decision_max_options": 12,
+    "decision_multi_threshold": 0.45,
+    "decision_multi_maybe_threshold": 0.35,
+    "decision_show_confidence": False,
     "hud_font_size": 11,
     "hud_font_color": "#94a3b8",
-    "hud_auto_hide_seconds": 8,
+    "hud_auto_hide_seconds": 30,
     "copy_to_clipboard": True,
 }
 
@@ -53,6 +64,21 @@ class ConfigManager:
 
     def get(self, key: str, default: Any = None) -> Any:
         return self.data.get(key, default if default is not None else DEFAULT_CONFIG.get(key))
+
+    def set(self, key: str, value: Any, save: bool = False) -> None:
+        self.data[key] = value
+        if save:
+            self.save()
+
+    def get_models(self) -> list:
+        raw_models = self.data.get("models")
+        models = [str(m).strip() for m in raw_models if str(m).strip()] if isinstance(raw_models, list) else []
+        if not models:
+            models = list(DEFAULT_CONFIG["models"])
+        current = str(self.get("model", DEFAULT_CONFIG["model"])).strip()
+        if current and current not in models:
+            models.insert(0, current)
+        return models
 
 
 config = ConfigManager()

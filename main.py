@@ -1,5 +1,6 @@
 import ctypes
 from ctypes import wintypes
+import re
 import sys
 import threading
 import time
@@ -9,11 +10,22 @@ import keyboard
 
 from config import config
 from floating_hud import StealthHUD
-from gemini_client import GeminiSolver
+from gemini_client import GeminiSolver, is_decision_model
 from screen_capture import capture_manager
 
 VK_LBUTTON = 0x01
 VK_RBUTTON = 0x02
+
+
+def format_model_badge(model: str) -> str:
+    """Compact stealth badge for the HUD when toggling models."""
+    m = (model or "").strip().lower()
+    if is_decision_model(m):
+        ver = re.search(r"(\d+(?:\.\d+)?)", m)
+        return f"D{ver.group(1)}" if ver else "DEC"
+    short = re.sub(r"^gemini-", "", m)
+    short = short.replace("-flash-lite", "FL").replace("-flash", "F").replace("-pro", "P")
+    return short.upper()[:8] or "GEN"
 
 
 class FullscreenQuizResolver:
@@ -22,9 +34,21 @@ class FullscreenQuizResolver:
         self.root = tk.Tk()
         self.root.withdraw()
 
+        self.models: List[str] = config.get_models()
+        current_model = str(config.get("model", self.models[0])).strip()
+        if current_model not in self.models:
+            self.models.insert(0, current_model)
+        self.model_index = self.models.index(current_model)
+
         self.solver = GeminiSolver(
             api_key=config.get("api_key", ""),
-            model=config.get("model", "gemini-3.5-flash-lite"),
+            model=current_model,
+            decision_resolution=config.get("decision_image_resolution", "high"),
+            decision_max_questions=config.get("decision_max_questions", 12),
+            decision_max_options=config.get("decision_max_options", 12),
+            decision_multi_threshold=config.get("decision_multi_threshold", 0.45),
+            decision_multi_maybe_threshold=config.get("decision_multi_maybe_threshold", 0.35),
+            decision_show_confidence=config.get("decision_show_confidence", False),
         )
 
         font_size = config.get("hud_font_size", 11)
@@ -38,14 +62,19 @@ class FullscreenQuizResolver:
         self._start_mouse_listener()
 
         mouse_mode = str(config.get("mouse_double_click", "left")).lower()
-        hk = str(config.get("hotkey", "g")).upper()
+        hk = str(config.get("hotkey", "g")).strip().upper()
+        switch_hk = str(config.get("switch_model_hotkey", "f8")).strip().upper()
         print("=====================================================")
         print(" [GhostLens: Скрытый режим решения с экрана]")
+        print(f" Активная модель    : {self.solver.model}")
+        print(f" Доступные модели   : {', '.join(self.models)}")
         if mouse_mode in ("left", "right", "both"):
             btn_label = {"left": "Двойной клик ЛКМ", "right": "Двойной клик ПКМ", "both": "Двойной клик ЛКМ/ПКМ"}[mouse_mode]
             print(f" {btn_label:<18} — Скриншот экрана и ответ")
         if hk:
             print(f" Клавиша {hk:<10} — Скриншот экрана и ответ")
+        if switch_hk:
+            print(f" {switch_hk:<18} — Переключить модель")
         print(" Esc                — Мгновенно убрать ответ")
         print(" Ctrl+Shift+Q       — Полностью закрыть программу")
         print("=====================================================")
@@ -57,13 +86,30 @@ class FullscreenQuizResolver:
             pass
 
         hk = str(config.get("hotkey", "g")).strip().lower()
+        switch_hk = str(config.get("switch_model_hotkey", "f8")).strip().lower()
         try:
             if hk:
                 keyboard.add_hotkey(hk, lambda: self.root.after(0, self.trigger_solve), suppress=False)
+            if switch_hk:
+                keyboard.add_hotkey(switch_hk, lambda: self.root.after(0, self.cycle_model), suppress=False)
             keyboard.add_hotkey("esc", lambda: self.root.after(0, self.hud.hide), suppress=False)
             keyboard.add_hotkey("ctrl+shift+q", lambda: self.root.after(0, self.quit_app), suppress=False)
         except Exception as e:
             print(f"[Hotkeys Error] {e}")
+
+    def cycle_model(self):
+        """Cycles to the next configured model and shows a brief stealth HUD badge."""
+        if not self.models:
+            return
+        if len(self.models) > 1:
+            self.model_index = (self.model_index + 1) % len(self.models)
+        new_model = self.models[self.model_index]
+        self.solver.model = new_model
+        config.set("model", new_model, save=True)
+        badge = format_model_badge(new_model)
+        print(f"[Model] Переключено на: {new_model} (HUD: {badge})")
+        if not self.is_processing:
+            self.hud.show_status(badge, auto_hide_seconds=1.6)
 
     def _start_mouse_listener(self):
         """

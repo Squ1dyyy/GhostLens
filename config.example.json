@@ -1,8 +1,19 @@
 {
   "api_key": "YOUR_GEMINI_API_KEY",
   "model": "gemini-3.5-flash-lite",
+  "models": [
+    "gemini-3.5-flash-lite",
+    "gemini-decision-1"
+  ],
   "mouse_double_click": "left",
   "hotkey": "g",
+  "switch_model_hotkey": "f8",
+  "decision_image_resolution": "high",
+  "decision_max_questions": 12,
+  "decision_max_options": 12,
+  "decision_multi_threshold": 0.45,
+  "decision_multi_maybe_threshold": 0.35,
+  "decision_show_confidence": false,
   "hud_font_size": 11,
   "hud_font_color": "#94a3b8",
   "hud_auto_hide_seconds": 8,
